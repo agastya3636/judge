@@ -94,3 +94,28 @@ Add another entry to `LANGS` in `server.py` with an appropriate Docker image, fi
 - Add authentication and CSRF protections if you plan to integrate with a web UI.
 - Add per-request logging and persistent job IDs for auditability.
 - Add a small client-side integration sample (AJAX) to post code and display results.
+
+## Deploying to Render (overview)
+
+Important: Render does not provide a privileged Docker daemon inside its managed containers, so running Docker inside a Render web service (to execute untrusted code) is not supported.
+
+Two recommended architectures:
+
+- Frontend on Render + Self-hosted executor: host the HTTP API on Render and forward execution jobs to a self-hosted runner (your laptop) that runs Docker. This keeps execution on a machine you control while Render handles the web layer. Use `EXECUTOR_MODE=remote` and set `EXECUTOR_URL` to the public URL of your runner (for example, a `cloudflared` or `ngrok` public endpoint).
+- Self-hosted judge: if you need the executor to run in the cloud, deploy to a VM/host where you can run Docker (e.g., a cloud VM) and run the `local` mode there.
+
+Quick Render steps (frontend + remote executor model):
+
+1. Push this repo to a Git provider (GitHub/GitLab) and create a new Web Service in Render connected to the repo.
+2. Set environment variables in Render:
+  - `EXECUTOR_MODE=remote`
+  - `EXECUTOR_URL=https://your-runner.example.com` (the runner where Docker is available)
+  - `JUDGE_API_TOKEN` (a secret token shared between Render and your runner)
+3. Render will use the `Procfile` to start the app via Gunicorn. Make sure `requirements.txt` lists `gunicorn` (it does).
+4. On your runner (self-hosted laptop): start a small executor service that listens on `/run` and accepts the same JSON payloads (the simplest is to run this same `server.py` but with `EXECUTOR_MODE=local` and expose it via `cloudflared` or `ngrok` so Render can reach it). Protect it using `JUDGE_API_TOKEN`.
+
+Security notes:
+- Always use HTTPS between Render and your runner. Use a tunnel (Cloudflare Tunnel or ngrok) or a domain with TLS.
+- Set `JUDGE_API_TOKEN` on both sides and ensure the runner rejects requests without the token.
+- Rate limit and add logging/monitoring before exposing to production traffic.
+
