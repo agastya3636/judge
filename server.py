@@ -201,6 +201,12 @@ def run_code():
         app.logger.exception('Failed to parse JSON')
         return jsonify({'error': 'invalid-json', 'message': str(e), 'raw': raw_body}), 400
 
+    # If a shared API token is configured, require it for all requests
+    if JUDGE_API_TOKEN:
+        token = request.headers.get('X-API-KEY') or request.args.get('api_key')
+        if not token or token != JUDGE_API_TOKEN:
+            return jsonify({'error': 'unauthorized'}), 401
+
     if not data:
         return jsonify({'error': 'expected JSON body', 'raw': raw_body}), 400
 
